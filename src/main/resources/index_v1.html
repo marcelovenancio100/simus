@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>MFA vNx</title>
+<meta charset="UTF-8">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<style>
+body{
+    font-family: Arial, Helvetica, sans-serif;
+    background:#e3e8f1;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    height:100vh;
+    margin:0;
+}
+
+.card{
+    background:white;
+    padding:40px 30px;
+    width:360px;
+    border-radius:15px;
+    box-shadow:0 8px 20px rgba(0,0,0,0.1);
+    text-align:center;
+    transition: all 0.3s ease;
+}
+
+.card h1{
+    margin-bottom:25px;
+    color:#333;
+    font-size:24px;
+}
+
+input{
+    width:100%;
+    padding:12px;
+    margin:10px 0 15px 0;
+    border-radius:8px;
+    border:1px solid #ccc;
+    font-size:14px;
+    transition: border 0.3s;
+    box-sizing: border-box;
+}
+
+input:focus{
+    outline:none;
+    border-color:#2f6fed;
+}
+
+button{
+    width:100%;
+    padding:12px;
+    margin:8px 0;
+    border:none;
+    border-radius:8px;
+    background:#2f6fed;
+    color:white;
+    font-size:15px;
+    cursor:pointer;
+    transition: background 0.3s, transform 0.2s;
+    box-sizing: border-box;
+}
+
+button:hover{
+    background:#1f55c8;
+    transform: translateY(-2px);
+}
+
+.logout{
+    background:#777;
+}
+
+.logout:hover{
+    background:#555;
+}
+
+button.secondary{
+    background:#6c757d;
+}
+
+button.secondary:hover{
+    background:#5a6268;
+}
+
+.result{
+    margin-top:20px;
+    background:#f1f3f5;
+    padding:10px;
+    border-radius:8px;
+    font-size:14px;
+    text-align:left;
+}
+
+#qrcode{
+    display: flex;
+    justify-content: center;
+    margin: 20px 0;
+}
+
+#errorContainer {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    right: 20px;
+    background: #ff5c5c;
+    color: white;
+    padding: 25px;
+    border-radius: 15px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+    font-size: 18px;
+    display: none;
+    z-index: 9999;
+    line-height: 1.5;
+    overflow-wrap: break-word;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    flex-direction: column;
+    box-sizing: border-box;
+    max-width: calc(100% - 40px);
+}
+
+#errorContainer.show {
+    display: block;
+}
+
+#errorContainer button {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: rgba(255,255,255,0.2);
+    border: none;
+    color: white;
+    cursor: pointer;
+    border-radius: 50%;
+    width:26px;
+    height:26px;
+    font-weight:bold;
+    font-size:16px;
+    line-height:20px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+}
+
+#errorContainer button:hover {
+    background: rgba(255,255,255,0.4);
+}
+
+.hidden{
+    display:none;
+}
+</style>
+
+</head>
+<body>
+
+<div class="card">
+
+<h1>MFA vNx</h1>
+
+<!-- LOGIN -->
+<div id="loginScreen">
+    <input id="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Password">
+    <button onclick="login()">Login</button>
+    <button class="secondary" onclick="showRegister()">Criar conta</button>
+</div>
+
+<!-- REGISTER -->
+<div id="registerScreen" class="hidden">
+<h3 style="margin-bottom:15px; color:#333;">Criar conta</h3>
+<input id="regEmail" placeholder="Email">
+<input id="regPassword" type="password" placeholder="Password">
+<button onclick="register()">Registrar</button>
+<button class="secondary" onclick="showLogin()">Voltar</button>
+</div>
+
+<!-- SETUP MFA -->
+<div id="setupScreen" class="hidden">
+<h3 style="margin-bottom:15px; color:#333;">Configurar autenticação</h3>
+<p>Escaneie o QR Code no app autenticador</p>
+<div id="qrcode"></div>
+<input id="setupCode" placeholder="Digite o código do app">
+<button onclick="confirmSetup()">Confirmar MFA</button>
+</div>
+
+<!-- MFA LOGIN -->
+<div id="mfaScreen" class="hidden">
+<h3 style="margin-bottom:15px; color:#333;">Two-Factor Authentication</h3>
+<input id="code" placeholder="Digite o código">
+<button onclick="verifyMFA()">Verificar</button>
+</div>
+
+<!-- HOME -->
+<div id="homeScreen" class="hidden">
+<h3 style="margin-bottom:15px; color:#333;">Usuário autenticado</h3>
+<button onclick="callApi()">Testar API protegida</button>
+<button class="logout" onclick="logout()">Logout</button>
+<div id="result" class="result"></div>
+</div>
+
+<!-- DIV DE ERRO FIXA -->
+<div id="errorContainer">
+    <span id="errorMessage"></span>
+    <button onclick="hideError()">×</button>
+</div>
+
+</div>
+
+<script>
+let mfaToken = null;
+let setupSecret = null;
+
+function showRegister(){
+    document.getElementById("loginScreen").classList.add("hidden");
+    document.getElementById("registerScreen").classList.remove("hidden");
+}
+
+function showLogin(){
+    document.getElementById("registerScreen").classList.add("hidden");
+    document.getElementById("loginScreen").classList.remove("hidden");
+}
+
+function showError(message){
+    const container = document.getElementById("errorContainer");
+    document.getElementById("errorMessage").innerText = message;
+    container.classList.add("show");
+}
+
+function hideError(){
+    document.getElementById("errorContainer").classList.remove("show");
+}
+
+async function register(){
+    const email = document.getElementById("regEmail").value.trim();
+    const password = document.getElementById("regPassword").value.trim();
+
+    if(!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+        showError("Por favor, insira um email válido");
+        return;
+    }
+    if(!password || password.length < 6){
+        showError("Senha deve ter pelo menos 6 caracteres");
+        return;
+    }
+
+    try {
+        const response = await fetch("http://localhost:8080/auth/register",{
+            method:"POST",
+            headers:{ "Content-Type":"application/json" },
+            body:JSON.stringify({ email, password })
+        });
+
+        let data = {};
+        try { data = await response.json(); } catch(e){}
+
+        if(!response.ok) throw new Error(data.message || "Falha ao registrar usuário");
+
+        setupSecret = data.secret;
+        document.getElementById("registerScreen").classList.add("hidden");
+        document.getElementById("setupScreen").classList.remove("hidden");
+        generateQR(data.qrUrl);
+
+    } catch(e){
+        showError(e.message);
+    }
+}
+
+function generateQR(url){
+    document.getElementById("qrcode").innerHTML = "";
+    new QRCode(document.getElementById("qrcode"),{
+        text:url,
+        width:200,
+        height:200
+    });
+}
+
+async function confirmSetup(){
+    const code = document.getElementById("setupCode").value;
+    try {
+        const response = await fetch("http://localhost:8080/mfa/confirm",{
+            method:"POST",
+            headers:{ "Content-Type":"application/json" },
+            body:JSON.stringify({ secret:setupSecret, code })
+        });
+        if(!response.ok) throw new Error("Falha ao confirmar MFA");
+        alert("MFA ativado! Faça login.");
+        location.reload();
+    } catch(e){
+        showError(e.message);
+    }
+}
+
+async function login(){
+    const email = document.getElementById("email").value;
+    const password = document.getElementById("password").value;
+    try {
+        const response = await fetch("http://localhost:8080/auth/login",{
+            method:"POST",
+            headers:{ "Content-Type":"application/json" },
+            body:JSON.stringify({ email, password })
+        });
+
+        let data = {};
+        try { data = await response.json(); } catch(e){ data.message = "Login ou senha inválidos"; }
+
+        if(!response.ok) throw new Error(data.message || "Login ou senha inválidos");
+
+        if(data.mfaRequired){
+            mfaToken = data.token;
+            document.getElementById("loginScreen").classList.add("hidden");
+            document.getElementById("mfaScreen").classList.remove("hidden");
+        } else {
+            localStorage.setItem("jwt", data.jwt);
+            showHome();
+        }
+    } catch(e){
+        showError(e.message);
+    }
+}
+
+async function verifyMFA(){
+    const code = document.getElementById("code").value;
+    try {
+        const response = await fetch("http://localhost:8080/mfa/verify",{
+            method:"POST",
+            headers:{ "Content-Type":"application/json" },
+            body:JSON.stringify({ token: mfaToken, code })
+        });
+
+        let data = {};
+        try { data = await response.json(); } catch(e){ data.message = "Código MFA incorreto"; }
+
+        if(!response.ok) throw new Error(data.message || "Código MFA incorreto");
+
+        localStorage.setItem("jwt", data.jwt);
+        showHome();
+    } catch(e){
+        showError(e.message);
+    }
+}
+
+function showHome(){
+    document.getElementById("loginScreen").classList.add("hidden");
+    document.getElementById("registerScreen").classList.add("hidden");
+    document.getElementById("setupScreen").classList.add("hidden");
+    document.getElementById("mfaScreen").classList.add("hidden");
+    document.getElementById("homeScreen").classList.remove("hidden");
+}
+
+async function callApi(){
+    const jwt = localStorage.getItem("jwt");
+    const response = await fetch("http://localhost:8080/api/test",{
+        headers:{ "Authorization":"Bearer " + jwt }
+    });
+    const text = await response.text();
+    document.getElementById("result").innerText = text;
+}
+
+function logout(){
+    localStorage.removeItem("jwt");
+    location.reload();
+}
+</script>
+
+</body>
+</html>
